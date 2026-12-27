@@ -1556,7 +1556,7 @@ SOFTWARE.
     unknown.textContent='Неизвестен';resetLimit();hideLength();
     get('vehicle').querySelector('b').hidden=false;
     get('erase').hidden=true;plateError();
-    slots.forEach(slot=>URL.revokeObjectURL(slot.url));
+    slots.forEach(releasePhoto);
     desc.value='';desc.scrollTop=0;photos=[];slots=[];fileInput.value='';cameraInput.value='';fileError();
     hideQuick();updateClock();
     zone.reset();kind.reset();drawPhotos();
@@ -1626,44 +1626,64 @@ SOFTWARE.
       e.preventDefault();e.stopPropagation();closeSource(true);
     }
   },true);
+  // Keep the original bytes at selection time: Android's temporary picker
+  // reference may not be readable again when the user eventually submits.
+  function readOriginal(file){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>{
+        const url=reader.result;
+        if(typeof url!=='string')return reject(Error('empty image'));
+        const comma=url.indexOf(',');
+        const data=comma>=0?url.slice(comma+1):'';
+        const expected=4*Math.ceil(file.size/3);
+        if(!url.startsWith('data:')||!url.slice(0,comma).endsWith(';base64')||data.length!==expected)
+          return reject(Error('incomplete image'));
+        resolve({url,upload:{type:file.type,data}});
+      };
+      reader.onabort=reader.onerror=()=>reject(reader.error||Error('image unreadable'));
+      reader.readAsDataURL(file);
+    });
+  }
+  function releasePhoto(slot){
+    slot.url=null;slot.upload=null;
+  }
   const acceptPhotos=async input=>{
     const chosen=Array.from(input.files,file=>({file,id:nextId++,removed:false}));
-    input.value='';
-    if(!chosen.length||loading||pending)return;
+    if(!chosen.length||loading||pending){input.value='';return;}
     const problem=uploadProblem([...photos,...chosen]);
     fileError(problem);
-    if(problem)return;
+    if(problem){input.value='';return;}
     loading=true;add.disabled=true;gallery.inert=true;enableSend();
     get('bytes').textContent='Проверяем фото…';
     try{
       for(const slot of chosen){
-        slot.url=URL.createObjectURL(slot.file);
+        const {url,upload}=await readOriginal(slot.file);
+        slot.url=url;slot.upload=upload;
         await checkImage(slot);
+        // Keep only the metadata and the exact encoded original, not the picker handle.
+        slot.file={size:slot.file.size,type:slot.file.type};
       }
     }catch{
-      chosen.forEach(slot=>{if(slot.url)URL.revokeObjectURL(slot.url)});
-      fileError('Не удалось открыть фото. Выберите другой файл.');
+      chosen.forEach(releasePhoto);
+      fileError('Не удалось прочитать выбранное фото. Выберите его заново.');
       showFileCount(false);return;
     }finally{
+      input.value='';
       loading=false;add.disabled=false;gallery.inert=false;enableSend();
     }
     let index=0;
     for(const slot of chosen){
       index=slots.findIndex(s=>s.removed);
       if(index===-1)index=slots.length;
-      else URL.revokeObjectURL(slots[index].url);
+      else releasePhoto(slots[index]);
       slots[index]=slot;
     }
     drawPhotos(index,'add');
   };
   fileInput.onchange=()=>acceptPhotos(fileInput);
   cameraInput.onchange=()=>acceptPhotos(cameraInput);
-  const readFile=({file})=>new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve({type:file.type,data:reader.result.split(',')[1]});
-    reader.onabort=reader.onerror=reject;
-    reader.readAsDataURL(file);
-  });
+
   function newKey(){
     if(crypto.randomUUID)return crypto.randomUUID();
     const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -1741,7 +1761,11 @@ SOFTWARE.
     enableSend();page.setAttribute('aria-busy','true');
     let timer,started=false;
     try {
-      const files=await Promise.all(photos.map(readFile));
+      const files=photos.map(({file,upload})=>{
+        if(!upload||upload.type!==file.type||upload.data.length!==4*Math.ceil(file.size/3))
+          throw Error('missing prepared image');
+        return upload;
+      });
       const key=retry?.fingerprint===fingerprint?retry.key:newKey();
       const request=JSON.stringify({...fields,key,files});
       const control=new AbortController();
