@@ -288,16 +288,22 @@ h3{font-size:19px;letter-spacing:-.04em;line-height:1.2;font-weight:700}
   transition:background-color .2s ease,color .2s ease,transform .16s var(--ps-out)
 }
 .ps-submit-label,.ps-sent{display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .22s var(--ps-out),opacity .15s ease}
-.ps-sent,.ps-spin{position:absolute;opacity:0}
+.ps-sent,.ps-wait{position:absolute;opacity:0}
 .ps-sent{transform:translateY(12px)}
-.ps-spin{width:36px;height:16px;background:repeating-linear-gradient(90deg,currentColor 0 7px, transparent 7px 14px);transform:skewX(-25deg);transition:opacity .15s}
+.ps-wait{inset:0;display:flex;align-items:center;justify-content:center;gap:7px;pointer-events:none;transform:translateY(7px);transition:transform .22s var(--ps-out),opacity .15s ease}
+.ps-wait-text{display:inline-flex;white-space:pre;align-items:center;font-weight:650}
+.ps-wait-text span{display:inline-block;white-space:pre;opacity:1}
+.ps-wait-dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.ps-send[data-state=wait] .ps-wait-text span{animation:ps-wait-wave 1.9s ease-in-out infinite;animation-delay:calc(var(--n) * 55ms)}
+.ps-send[data-state=wait] .ps-wait-dot{animation:ps-wait-wave 1.1s ease-in-out infinite}
 .ps-send[data-state=done]{color:var(--ps-bg);background:var(--ps-fg)}
 .ps-send[data-state] .ps-submit-label{opacity:0;transform:translateY(-13px)}
-.ps-send[data-state=wait] .ps-spin{opacity:1;animation:cp-gate-scan 420ms linear infinite}
+.ps-send[data-state=wait] .ps-wait{opacity:1;transform:translateY(0)}
 .ps-send[data-state=done] .ps-sent{opacity:1;transform:translateY(0);transition-delay:.12s}
 .ps-status{font-size:12.5px;text-align:center;color:var(--ps-sub);padding-top:8px;font-variant-numeric:tabular-nums}
 .ps-status:empty{display:none}
-@keyframes cp-gate-scan{to{background-position:14px 0}}
+@keyframes ps-wait-wave{0%,100%{opacity:.42;transform:translateY(0)}40%{opacity:1;transform:translateY(-1px)}}
+@media(prefers-reduced-motion:reduce){.ps-send[data-state=wait] .ps-wait-text span,.ps-send[data-state=wait] .ps-wait-dot{animation:none;opacity:1;transform:none}.ps-wait{transition:none}}
 .ps-send{font-size:17px;border-radius:50px}
 .ps-send[data-state=wait]{cursor:wait}
 .ps-bottom .ps-status{overflow-wrap:anywhere;width:100%;font-size:14px;white-space:pre-line}
@@ -675,7 +681,7 @@ SOFTWARE.
       <div class="ps-bottom">
         <button type="submit" class="ps-send" aria-label="Отправить запись">
           <span class="ps-submit-label">Отправить запись</span>
-          <span class="ps-spin" aria-hidden="true"></span>
+          <span class="ps-wait" aria-hidden="true"><span class="ps-wait-text">Отправляем запись…</span><span class="ps-wait-dot"></span></span>
           <span class="ps-sent">Запись принята</span>
         </button>
         <div class="ps-status" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -1732,6 +1738,17 @@ SOFTWARE.
     send.setAttribute('aria-label',label);
     get('submit-label').textContent=label;
   }
+  function setSendingLabel(hasPhotos){
+    const label=hasPhotos?'Отправляем фото…':'Отправляем запись…';
+    const wave=send.querySelector('.ps-wait-text');
+    wave.replaceChildren();
+    Array.from(label,(char,index)=>{
+      const bit=document.createElement('span');
+      bit.textContent=char;bit.style.setProperty('--n',String(index));
+      wave.append(bit);
+    });
+    send.setAttribute('aria-label',label);
+  }
   function finishReceipt(){
     if(send.dataset.state!=='done')return;
     clearTimeout(receiptTimer);
@@ -1790,7 +1807,7 @@ SOFTWARE.
       return;
     }
     pending=true;content.inert=true;
-    send.dataset.state='wait';send.setAttribute('aria-label','Отправляем запись');
+    setSendingLabel(photos.length>0);send.dataset.state='wait';
     enableSend();page.setAttribute('aria-busy','true');
     let timer,started=false;
     try {
