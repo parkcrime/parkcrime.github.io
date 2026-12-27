@@ -1628,22 +1628,46 @@ SOFTWARE.
   },true);
   // Keep the original bytes at selection time: Android's temporary picker
   // reference may not be readable again when the user eventually submits.
-  function readOriginal(file){
+  function prepared(file,data){
+    if(typeof data!=='string'||data.length!==4*Math.ceil(file.size/3))throw Error('length');
+    const padding=file.size%3===0?0:3-file.size%3;
+    if((data.match(/=+$/)?.[0].length||0)!==padding)throw Error('length');
+    return {url:'data:'+file.type+';base64,'+data,upload:{type:file.type,data}};
+  }
+  function fromDataURL(file){
     return new Promise((resolve,reject)=>{
       const reader=new FileReader();
       reader.onload=()=>{
-        const url=reader.result;
-        if(typeof url!=='string')return reject(Error('empty image'));
-        const comma=url.indexOf(',');
-        const data=comma>=0?url.slice(comma+1):'';
-        const expected=4*Math.ceil(file.size/3);
-        if(!url.startsWith('data:')||!url.slice(0,comma).endsWith(';base64')||data.length!==expected)
-          return reject(Error('incomplete image'));
-        resolve({url,upload:{type:file.type,data}});
+        try{
+          const url=reader.result,comma=typeof url==='string'?url.indexOf(','):-1;
+          if(comma<0||!url.startsWith('data:')||!url.slice(0,comma).endsWith(';base64'))throw Error('format');
+          resolve(prepared(file,url.slice(comma+1)));
+        }catch(e){reject(e)}
       };
-      reader.onabort=reader.onerror=()=>reject(reader.error||Error('image unreadable'));
-      reader.readAsDataURL(file);
+      reader.onabort=reader.onerror=()=>reject(reader.error||Error('unreadable'));
+      try{reader.readAsDataURL(file)}catch(e){reject(e)}
     });
+  }
+  async function fromBuffer(file){
+    const buffer=await file.arrayBuffer();
+    if(buffer.byteLength!==file.size)throw Error('length');
+    const bytes=new Uint8Array(buffer),parts=[];
+    // Encode exact bytes; the block size is divisible by 3 (no interior base64 padding).
+    for(let i=0;i<bytes.length;i+=24576)parts.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))));
+    return prepared(file,parts.join(''));
+  }
+  async function readOriginal(file){
+    try{return await fromDataURL(file)}catch{}
+    if(typeof file.arrayBuffer==='function'){
+      try{return await fromBuffer(file)}catch{}
+    }
+    // A native camera provider can still be writing a temporary file as selection returns.
+    // Retry once while the original input and its permission are still intact.
+    await new Promise(resolve=>setTimeout(resolve,300));
+    if(typeof file.arrayBuffer==='function'){
+      try{return await fromBuffer(file)}catch{}
+    }
+    return fromDataURL(file);
   }
   function releasePhoto(slot){
     slot.url=null;slot.upload=null;
@@ -1656,30 +1680,39 @@ SOFTWARE.
     if(problem){input.value='';return;}
     loading=true;add.disabled=true;gallery.inert=true;enableSend();
     get('bytes').textContent='Проверяем фото…';
+    let accepted=[],failed=0,unreadable=0;
     try{
-      for(const slot of chosen){
-        const {url,upload}=await readOriginal(slot.file);
+      // Start reads while the native picker still exposes every selected file.
+      const results=await Promise.allSettled(chosen.map(slot=>readOriginal(slot.file)));
+      for(let i=0;i<chosen.length;i++){
+        const slot=chosen[i],result=results[i];
+        if(result.status!=='fulfilled'){failed++;unreadable++;continue}
+        const {url,upload}=result.value;
         slot.url=url;slot.upload=upload;
-        await checkImage(slot);
-        // Keep only the metadata and the exact encoded original, not the picker handle.
-        slot.file={size:slot.file.size,type:slot.file.type};
+        try{
+          await checkImage(slot);
+          slot.file={size:slot.file.size,type:slot.file.type};
+          accepted.push(slot);
+        }catch{failed++;releasePhoto(slot)}
       }
-    }catch{
-      chosen.forEach(releasePhoto);
-      fileError('Не удалось прочитать выбранное фото. Выберите его заново.');
-      showFileCount(false);return;
     }finally{
       input.value='';
       loading=false;add.disabled=false;gallery.inert=false;enableSend();
     }
     let index=0;
-    for(const slot of chosen){
+    for(const slot of accepted){
       index=slots.findIndex(s=>s.removed);
       if(index===-1)index=slots.length;
       else releasePhoto(slots[index]);
       slots[index]=slot;
     }
-    drawPhotos(index,'add');
+    if(accepted.length)drawPhotos(index,'add');
+    else showFileCount(false);
+    if(failed){
+      const what=failed===1?'Фото не добавлено.':'Не добавлены фото: '+failed+'.';
+      const reason=unreadable?(input===cameraInput?'Камера не передала исходный файл. Попробуйте снять заново или выбрать из галереи.':'Не удалось прочитать исходный файл. Выберите фото заново.'):'Не удалось открыть изображение. Выберите другое фото.';
+      fileError(what+' '+reason+(photos.length?' Уже добавленные фото можно отправить.':''));
+    }
   };
   fileInput.onchange=()=>acceptPhotos(fileInput);
   cameraInput.onchange=()=>acceptPhotos(cameraInput);
