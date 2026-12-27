@@ -290,12 +290,11 @@ h3{font-size:19px;letter-spacing:-.04em;line-height:1.2;font-weight:700}
 .ps-submit-label,.ps-sent{display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .22s var(--ps-out),opacity .15s ease}
 .ps-sent,.ps-wait{position:absolute;opacity:0}
 .ps-sent{transform:translateY(12px)}
-.ps-wait{inset:0;display:flex;align-items:center;justify-content:center;gap:7px;pointer-events:none;transform:translateY(7px);transition:transform .22s var(--ps-out),opacity .15s ease}
+.ps-wait{inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;transform:translateY(7px);transition:transform .22s var(--ps-out),opacity .15s ease}
 .ps-wait-text{display:inline-flex;white-space:pre;align-items:center;font-weight:650}
 .ps-wait-text span{display:inline-block;white-space:pre;opacity:1}
-.ps-wait-dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
 .ps-send[data-state=wait] .ps-wait-text span{animation:ps-wait-wave 1.9s ease-in-out infinite;animation-delay:calc(var(--n) * 55ms)}
-.ps-send[data-state=wait] .ps-wait-dot{animation:ps-wait-wave 1.1s ease-in-out infinite}
+.ps-send[data-state=wait] .ps-wait-text .ps-wait-dot{animation:ps-wait-bounce 1.25s ease-in-out infinite;animation-delay:calc(var(--d) * 145ms)}
 .ps-send[data-state=done]{color:var(--ps-bg);background:var(--ps-fg)}
 .ps-send[data-state] .ps-submit-label{opacity:0;transform:translateY(-13px)}
 .ps-send[data-state=wait] .ps-wait{opacity:1;transform:translateY(0)}
@@ -303,7 +302,8 @@ h3{font-size:19px;letter-spacing:-.04em;line-height:1.2;font-weight:700}
 .ps-status{font-size:12.5px;text-align:center;color:var(--ps-sub);padding-top:8px;font-variant-numeric:tabular-nums}
 .ps-status:empty{display:none}
 @keyframes ps-wait-wave{0%,100%{opacity:.42;transform:translateY(0)}40%{opacity:1;transform:translateY(-1px)}}
-@media(prefers-reduced-motion:reduce){.ps-send[data-state=wait] .ps-wait-text span,.ps-send[data-state=wait] .ps-wait-dot{animation:none;opacity:1;transform:none}.ps-wait{transition:none}}
+@keyframes ps-wait-bounce{0%,100%{opacity:.55;transform:translateY(0)}38%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.ps-send[data-state=wait] .ps-wait-text span,.ps-send[data-state=wait] .ps-wait-text .ps-wait-dot{animation:none;opacity:1;transform:none}.ps-wait{transition:none}}
 .ps-send{font-size:17px;border-radius:50px}
 .ps-send[data-state=wait]{cursor:wait}
 .ps-bottom .ps-status{overflow-wrap:anywhere;width:100%;font-size:14px;white-space:pre-line}
@@ -681,7 +681,7 @@ SOFTWARE.
       <div class="ps-bottom">
         <button type="submit" class="ps-send" aria-label="Отправить запись">
           <span class="ps-submit-label">Отправить запись</span>
-          <span class="ps-wait" aria-hidden="true"><span class="ps-wait-text">Отправляем запись…</span><span class="ps-wait-dot"></span></span>
+          <span class="ps-wait" aria-hidden="true"><span class="ps-wait-text">Отправляем запись...</span></span>
           <span class="ps-sent">Запись принята</span>
         </button>
         <div class="ps-status" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -1739,15 +1739,19 @@ SOFTWARE.
     get('submit-label').textContent=label;
   }
   function setSendingLabel(hasPhotos){
-    const label=hasPhotos?'Отправляем фото…':'Отправляем запись…';
+    const label=hasPhotos?'Отправляем фото':'Отправляем запись';
     const wave=send.querySelector('.ps-wait-text');
     wave.replaceChildren();
-    Array.from(label,(char,index)=>{
+    Array.from(label+'...',(char,index)=>{
       const bit=document.createElement('span');
       bit.textContent=char;bit.style.setProperty('--n',String(index));
+      if(index>=label.length){
+        bit.className='ps-wait-dot';
+        bit.style.setProperty('--d',String(index-label.length));
+      }
       wave.append(bit);
     });
-    send.setAttribute('aria-label',label);
+    send.setAttribute('aria-label',label+'…');
   }
   function finishReceipt(){
     if(send.dataset.state!=='done')return;
