@@ -666,8 +666,8 @@ SOFTWARE.
           </div>
           <div class="ps-source-back" id="ps-photo-source" role="group" aria-label="Способ добавления фото" aria-hidden="true" inert>
             <button type="button" class="ps-source-close" aria-label="Закрыть выбор фото"><i data-lucide="x"></i></button>
-            <button type="button" class="ps-source-option" data-source="camera"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="4"/></svg><span>Снять фото</span></button>
             <button type="button" class="ps-source-option" data-source="gallery"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/></svg><span>Из галереи</span></button>
+            <button type="button" class="ps-source-option" data-source="camera"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="4"/></svg><span>Снять фото</span></button>
           </div>
         </div>
         <p class="ps-file-error ps-message" id="ps-file-error" role="alert" hidden></p>
@@ -1608,7 +1608,7 @@ SOFTWARE.
     pictures.inert=true;add.inert=true;
     sourcePanel.inert=false;sourcePanel.setAttribute('aria-hidden','false');
     add.setAttribute('aria-expanded','true');
-    focus(sourceCamera);
+    focus(sourceGallery);
   };
   const pickSource=input=>{
     if(!album.hasAttribute('data-source-open')||!canChooseSource())return;
